@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${SERVER_PORT}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  postgres:
+    container_name: pr-postgres
+    image: postgres:15-alpine
+    env_file:
+      - .env
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - pr_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $${DB_USER} -d $${DB_NAME}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    container_name: pr-migrate
+    image: migrate/migrate:v4.18.2
+    volumes:
+      - ./migrations:/migrations
+    command:
+      -path=./migrations
+      -database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pr-postgres:5432/${POSTGRES_DB}?sslmode=disable
+      up
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pr_pg_data:
